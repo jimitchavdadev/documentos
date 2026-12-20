@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: documentos-postgres
+    environment:
+      POSTGRES_USER: documentos
+      POSTGRES_PASSWORD: documentos_dev_password
+      POSTGRES_DB: documentos
+    ports:
+      - "15805:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documentos -d documentos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
