@@ -107,3 +107,7 @@ cd frontend && npm run build && npx playwright test --reporter=list
 ## Contribution Guidelines
 
 Branch from `dev`, verify `pytest` and `playwright test` pass, and keep source files `<= 200` lines.
+
+## License
+
+Copyright 2026 Jimit Chavda. Licensed under the [Apache License, Version 2.0](LICENSE).
