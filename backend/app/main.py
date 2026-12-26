@@ -1,8 +1,9 @@
+import os
 from contextlib import asynccontextmanager
 from typing import Optional
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
@@ -55,9 +56,10 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="DocumentOS API", version="1.0.0", lifespan=lifespan)
+cors_origins = os.getenv("CORS_ORIGINS", "http://127.0.0.1:13405,http://localhost:13405").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -65,9 +67,17 @@ app.add_middleware(
 
 
 class DocumentIngest(BaseModel):
-    doc_code: str = Field(..., min_length=3)
+    doc_code: str = Field(..., min_length=3, max_length=64)
     doc_type: str = Field(default="INVOICE")
     raw_text: str = Field(..., min_length=5)
+
+    @field_validator("doc_type")
+    @classmethod
+    def validate_doc_type(cls, v: str) -> str:
+        normalized = v.strip().upper()
+        if normalized not in {"INVOICE", "CONTRACT", "RECEIPT"}:
+            raise ValueError("doc_type must be INVOICE, CONTRACT, or RECEIPT")
+        return normalized
 
 
 @app.get("/api/health")
@@ -141,7 +151,9 @@ def ingest_document(payload: DocumentIngest, db: Session = Depends(get_db)):
 def verify_document(doc_id: int, db: Session = Depends(get_db)):
     doc = db.query(BusinessDocument).filter(BusinessDocument.id == doc_id).first()
     if not doc:
-        return {"verified": False}
+        raise HTTPException(status_code=404, detail="Document not found")
+    if doc.status == "VERIFIED":
+        raise HTTPException(status_code=400, detail="Document is already verified")
     doc.status = "VERIFIED"
     db.add(DocumentAudit(doc_code=doc.doc_code, action="HUMAN_VERIFIED", actor="compliance-reviewer"))
     db.commit()
